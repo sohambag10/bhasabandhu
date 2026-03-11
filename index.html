@@ -1,0 +1,451 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Bhasha Bridge – Indian Language Translator</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.2.0/umd/react.production.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.2.0/umd/react-dom.production.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/babel-standalone/7.23.2/babel.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com"/>
+  <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@700;900&family=DM+Sans:wght@300;400;500&display=swap" rel="stylesheet"/>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: 'DM Sans', sans-serif; background: #FFF8EE; }
+  </style>
+</head>
+<body>
+  <div id="root"></div>
+
+  <script type="text/babel">
+    const { useState, useEffect, useRef } = React;
+
+    const LANGUAGES = [
+      { code: "hi",  name: "Hindi",     native: "हिन्दी" },
+      { code: "bn",  name: "Bengali",   native: "বাংলা" },
+      { code: "te",  name: "Telugu",    native: "తెలుగు" },
+      { code: "mr",  name: "Marathi",   native: "मराठी" },
+      { code: "ta",  name: "Tamil",     native: "தமிழ்" },
+      { code: "gu",  name: "Gujarati",  native: "ગુજરાતી" },
+      { code: "kn",  name: "Kannada",   native: "ಕನ್ನಡ" },
+      { code: "ml",  name: "Malayalam", native: "മലയാളം" },
+      { code: "pa",  name: "Punjabi",   native: "ਪੰਜਾਬੀ" },
+      { code: "or",  name: "Odia",      native: "ଓଡ଼ିଆ" },
+      { code: "as",  name: "Assamese",  native: "অসমীয়া" },
+      { code: "ur",  name: "Urdu",      native: "اردو" },
+      { code: "sa",  name: "Sanskrit",  native: "संस्कृतम्" },
+      { code: "mai", name: "Maithili",  native: "मैथिली" },
+      { code: "ne",  name: "Nepali",    native: "नेपाली" },
+      { code: "kok", name: "Konkani",   native: "कोंकणी" },
+      { code: "doi", name: "Dogri",     native: "डोगरी" },
+      { code: "sd",  name: "Sindhi",    native: "سنڌي" },
+      { code: "mni", name: "Manipuri",  native: "মৈতৈলোন্" },
+      { code: "bo",  name: "Bodo",      native: "बड़ो" },
+      { code: "sat", name: "Santali",   native: "ᱥᱟᱱᱛᱟᱲᱤ" },
+      { code: "ks",  name: "Kashmiri",  native: "کٲشُر" },
+    ];
+
+    const EXAMPLES = [
+      "Hello, how are you?",
+      "Good morning!",
+      "Thank you very much.",
+      "What is your name?",
+      "I love India.",
+      "The food is delicious.",
+      "Have a wonderful day!",
+      "Welcome to our home.",
+    ];
+
+    function App() {
+      const [inputText, setInputText]     = useState("");
+      const [selectedLang, setSelectedLang] = useState(LANGUAGES[0]);
+      const [translation, setTranslation] = useState("");
+      const [isLoading, setIsLoading]     = useState(false);
+      const [copied, setCopied]           = useState(false);
+      const [searchLang, setSearchLang]   = useState("");
+      const [showDropdown, setShowDropdown] = useState(false);
+      const [error, setError]             = useState("");
+      const [history, setHistory]         = useState([]);
+      const [activeTab, setActiveTab]     = useState("translate");
+      const dropdownRef = useRef(null);
+
+      useEffect(() => {
+        const handleClickOutside = (e) => {
+          if (dropdownRef.current && !dropdownRef.current.contains(e.target))
+            setShowDropdown(false);
+        };
+        document.addEventListener("mousedown", handleClickOutside);
+        return () => document.removeEventListener("mousedown", handleClickOutside);
+      }, []);
+
+      const filteredLangs = LANGUAGES.filter(
+        (l) =>
+          l.name.toLowerCase().includes(searchLang.toLowerCase()) ||
+          l.native.includes(searchLang)
+      );
+
+      const translate = async () => {
+        if (!inputText.trim()) return;
+        setIsLoading(true);
+        setError("");
+        setTranslation("");
+        try {
+          const res = await fetch("https://api.anthropic.com/v1/messages", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              model: "claude-sonnet-4-20250514",
+              max_tokens: 1000,
+              messages: [{
+                role: "user",
+                content: `Translate the following English text to ${selectedLang.name} (${selectedLang.native}). Return ONLY the translated text in the target script, no explanations, no romanization:\n\n"${inputText}"`
+              }]
+            })
+          });
+          const data = await res.json();
+          const result = data.content?.[0]?.text || "";
+          setTranslation(result);
+          setHistory(prev => [
+            { input: inputText, output: result, lang: selectedLang },
+            ...prev.slice(0, 9)
+          ]);
+        } catch {
+          setError("Translation failed. Please try again.");
+        } finally {
+          setIsLoading(false);
+        }
+      };
+
+      const speak = (text, lang) => {
+        const u = new SpeechSynthesisUtterance(text);
+        u.lang = lang;
+        window.speechSynthesis.speak(u);
+      };
+
+      return (
+        <div style={styles.wrap}>
+          {/* Ambient orbs */}
+          <div style={{...styles.orb, width:500, height:500, top:-200, right:-100, background:"rgba(255,107,0,0.07)"}}/>
+          <div style={{...styles.orb, width:400, height:400, bottom:-150, left:-100, background:"rgba(19,136,8,0.05)"}}/>
+
+          {/* Header */}
+          <div style={styles.hdr}>
+            <div style={styles.badge}>🇮🇳 AI Powered</div>
+            <h1 style={styles.title}>Bhasha <span style={{color:"#FF6B00"}}>Bridge</span></h1>
+            <p style={styles.sub}>Translate English into 22 Indian languages instantly</p>
+            <div style={styles.tri}>
+              <div style={{...styles.triS, background:"#FF6B00"}}/>
+              <div style={{...styles.triS, background:"#fff", border:"1px solid #ddd"}}/>
+              <div style={{...styles.triS, background:"#138808"}}/>
+            </div>
+          </div>
+
+          {/* Tabs */}
+          <div style={styles.tabs}>
+            {[{id:"translate",label:"✍️ Translate"},{id:"languages",label:"🌐 Languages"},{id:"history",label:"🕐 History"}].map(t=>(
+              <button key={t.id}
+                style={{...styles.tab, ...(activeTab===t.id ? styles.tabOn : {})}}
+                onClick={()=>setActiveTab(t.id)}>{t.label}</button>
+            ))}
+          </div>
+
+          <div style={styles.main}>
+
+            {/* ── TRANSLATE ── */}
+            {activeTab==="translate" && (
+              <div style={styles.card}>
+
+                {/* Language selector */}
+                <div style={{position:"relative",marginBottom:22}} ref={dropdownRef}>
+                  <div style={styles.lbl}>Translate to</div>
+                  <button style={styles.selBtn} onClick={()=>setShowDropdown(!showDropdown)}>
+                    <div style={{display:"flex",alignItems:"center",gap:10}}>
+                      <span style={{fontSize:22}}>🇮🇳</span>
+                      <div>
+                        <div style={{fontWeight:600,fontSize:15}}>{selectedLang.name}</div>
+                        <div style={{fontSize:17,color:"#FF6B00",fontWeight:500}}>{selectedLang.native}</div>
+                      </div>
+                    </div>
+                    <span style={{color:"#ccc",fontSize:14,transform:showDropdown?"rotate(180deg)":"none",transition:"transform .2s"}}>▼</span>
+                  </button>
+
+                  {showDropdown && (
+                    <div style={styles.dropdown}>
+                      <div style={{padding:"10px 12px",borderBottom:"1px solid #F5EDE3"}}>
+                        <input
+                          autoFocus
+                          placeholder="Search language..."
+                          value={searchLang}
+                          onChange={e=>setSearchLang(e.target.value)}
+                          style={styles.dsInput}
+                        />
+                      </div>
+                      <div style={{maxHeight:230,overflowY:"auto",padding:6}}>
+                        {filteredLangs.map(l=>(
+                          <div key={l.code}
+                            style={{...styles.dItem, ...(selectedLang.code===l.code?{background:"#FFE8CC"}:{})}}
+                            onClick={()=>{setSelectedLang(l);setShowDropdown(false);setSearchLang("")}}>
+                            <span style={{fontSize:15,color:"#FF6B00",minWidth:72}}>{l.native}</span>
+                            <span style={{fontSize:13,color:"#1A0A00"}}>{l.name}</span>
+                            {selectedLang.code===l.code && <span style={{marginLeft:"auto",color:"#FF6B00"}}>✓</span>}
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </div>
+
+                {/* Input */}
+                <div style={{position:"relative",marginBottom:18}}>
+                  <div style={styles.lbl}>English Text</div>
+                  <textarea
+                    placeholder="Type or paste your English text here..."
+                    value={inputText}
+                    onChange={e=>setInputText(e.target.value)}
+                    maxLength={500}
+                    style={styles.textarea}
+                  />
+                  <div style={{position:"absolute",bottom:10,right:12,fontSize:11,color:"#C4A882"}}>{inputText.length}/500</div>
+                </div>
+
+                {/* Quick phrases */}
+                <div style={styles.lbl}>Quick phrases</div>
+                <div style={{display:"flex",flexWrap:"wrap",gap:7,marginBottom:18}}>
+                  {EXAMPLES.map(p=>(
+                    <button key={p} style={styles.chip} onClick={()=>setInputText(p)}>{p}</button>
+                  ))}
+                </div>
+
+                {/* Action buttons */}
+                <div style={{display:"flex",gap:10,alignItems:"center"}}>
+                  <button style={{...styles.btnMain,...(isLoading||!inputText.trim()?{opacity:.55,cursor:"not-allowed"}:{})}}
+                    onClick={translate} disabled={isLoading||!inputText.trim()}>
+                    {isLoading ? "Translating…" : `Translate to ${selectedLang.name} →`}
+                  </button>
+                  {inputText && (
+                    <button style={styles.btnIc} title="Speak English" onClick={()=>speak(inputText,"en-US")}>🔊</button>
+                  )}
+                  {inputText && (
+                    <button style={styles.btnIc} title="Clear" onClick={()=>{setInputText("");setTranslation("")}}>✕</button>
+                  )}
+                </div>
+
+                {/* Loader */}
+                {isLoading && (
+                  <div style={{display:"flex",alignItems:"center",gap:8,color:"#9B7B5A",fontSize:13,padding:"16px 0"}}>
+                    <Dots/> Translating into {selectedLang.name}…
+                  </div>
+                )}
+
+                {error && <div style={{color:"#E53E3E",fontSize:13,padding:"10px 0"}}>⚠️ {error}</div>}
+
+                {/* Output */}
+                {translation && !isLoading && (
+                  <div style={styles.outCard}>
+                    <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",marginBottom:14}}>
+                      <div style={styles.outBadge}>🇮🇳 {selectedLang.native} · {selectedLang.name}</div>
+                      <div style={{display:"flex",gap:7}}>
+                        <button style={styles.btnIc} onClick={()=>speak(translation,selectedLang.code)} title="Listen">🔊</button>
+                        <button style={{...styles.btnIc,...(copied?{borderColor:"#138808",background:"#F0FFF4"}:{})}}
+                          onClick={()=>{navigator.clipboard.writeText(translation);setCopied(true);setTimeout(()=>setCopied(false),2000)}}>
+                          {copied?"✓":"📋"}
+                        </button>
+                      </div>
+                    </div>
+                    <div style={{fontSize:"1.5rem",lineHeight:1.75,color:"#1A0A00",wordBreak:"break-word"}}>{translation}</div>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* ── LANGUAGES ── */}
+            {activeTab==="languages" && (
+              <div style={styles.card}>
+                <div style={{fontFamily:"Playfair Display,serif",fontSize:"1.4rem",marginBottom:6}}>All 22 Supported Languages</div>
+                <p style={{color:"#9B7B5A",fontSize:13}}>Click any language to select it and start translating</p>
+                <div style={styles.lgrid}>
+                  {LANGUAGES.map(l=>(
+                    <div key={l.code}
+                      style={{...styles.lgItem,...(selectedLang.code===l.code?{borderColor:"#FF6B00",background:"#FFF4EB"}:{})}}
+                      onClick={()=>{setSelectedLang(l);setActiveTab("translate")}}>
+                      <div style={{fontSize:"1.3rem",color:"#FF6B00",marginBottom:3}}>{l.native}</div>
+                      <div style={{fontSize:12,color:"#1A0A00",fontWeight:500}}>{l.name}</div>
+                      {selectedLang.code===l.code && <div style={{fontSize:10,color:"#FF6B00",marginTop:3}}>✓ Selected</div>}
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {/* ── HISTORY ── */}
+            {activeTab==="history" && (
+              <div style={styles.card}>
+                <div style={{fontFamily:"Playfair Display,serif",fontSize:"1.4rem",marginBottom:16}}>Translation History</div>
+                {history.length===0
+                  ? <div style={{textAlign:"center",color:"#9B7B5A",padding:40,fontSize:14}}>No translations yet.<br/>Start translating to see history here! 🌟</div>
+                  : history.map((h,i)=>(
+                    <div key={i} style={styles.hItem}
+                      onClick={()=>{setInputText(h.input);setSelectedLang(h.lang);setTranslation(h.output);setActiveTab("translate")}}>
+                      <div style={{fontSize:10,textTransform:"uppercase",letterSpacing:1,color:"#FF6B00",fontWeight:500,marginBottom:6}}>
+                        English → {h.lang.name} ({h.lang.native})
+                      </div>
+                      <div style={{fontSize:12,color:"#9B7B5A",marginBottom:5}}>"{h.input}"</div>
+                      <div style={{fontSize:14,color:"#1A0A00"}}>{h.output}</div>
+                    </div>
+                  ))
+                }
+              </div>
+            )}
+
+          </div>
+        </div>
+      );
+    }
+
+    function Dots() {
+      return (
+        <div style={{display:"flex",gap:4}}>
+          {[0,1,2].map(i=>(
+            <div key={i} style={{
+              width:7,height:7,background:"#FF6B00",borderRadius:"50%",
+              animation:`bounce .7s ease infinite`,
+              animationDelay:`${i*0.14}s`
+            }}/>
+          ))}
+          <style>{`@keyframes bounce{0%,80%,100%{transform:scale(.5);opacity:.4}40%{transform:scale(1);opacity:1}}`}</style>
+        </div>
+      );
+    }
+
+    const styles = {
+      wrap: {
+        minHeight:"100vh",
+        background:"linear-gradient(160deg,#FFF8EE 0%,#FFF0D6 60%,#FFE4B5 100%)",
+        position:"relative",
+        overflow:"hidden",
+        paddingBottom:60
+      },
+      orb: {
+        position:"fixed",borderRadius:"50%",filter:"blur(80px)",
+        pointerEvents:"none",zIndex:0
+      },
+      hdr: {
+        position:"relative",zIndex:10,textAlign:"center",
+        padding:"36px 20px 16px"
+      },
+      badge: {
+        display:"inline-flex",alignItems:"center",gap:6,
+        background:"#FF6B00",color:"#fff",padding:"5px 14px",
+        borderRadius:100,fontSize:11,fontWeight:500,
+        letterSpacing:"1.5px",textTransform:"uppercase",marginBottom:14
+      },
+      title: {
+        fontFamily:"'Playfair Display',serif",
+        fontSize:"clamp(2.2rem,6vw,4rem)",fontWeight:900,
+        color:"#1A0A00",lineHeight:1
+      },
+      sub: { color:"#9B7B5A",fontSize:".95rem",fontWeight:300,marginTop:8 },
+      tri: { display:"flex",gap:4,justifyContent:"center",margin:"16px 0 8px" },
+      triS: { height:4,width:50,borderRadius:100 },
+      tabs: {
+        display:"flex",justifyContent:"center",gap:8,
+        margin:"8px 0 24px",position:"relative",zIndex:10
+      },
+      tab: {
+        padding:"9px 22px",border:"2px solid transparent",
+        background:"#fff",borderRadius:100,
+        fontFamily:"'DM Sans',sans-serif",fontSize:13,
+        fontWeight:500,cursor:"pointer",color:"#9B7B5A",
+        boxShadow:"0 2px 8px rgba(0,0,0,.06)"
+      },
+      tabOn: {
+        background:"#FF6B00",color:"#fff",
+        borderColor:"#FF6B00",
+        boxShadow:"0 4px 16px rgba(255,107,0,.3)"
+      },
+      main: { maxWidth:860,margin:"0 auto",padding:"0 20px",position:"relative",zIndex:10 },
+      card: {
+        background:"#fff",borderRadius:24,padding:28,
+        boxShadow:"0 8px 40px rgba(0,0,0,.08)"
+      },
+      lbl: {
+        fontSize:10,fontWeight:500,letterSpacing:"1.5px",
+        textTransform:"uppercase",color:"#9B7B5A",marginBottom:7
+      },
+      selBtn: {
+        width:"100%",display:"flex",alignItems:"center",
+        justifyContent:"space-between",padding:"13px 16px",
+        border:"2px solid #F0E8DC",borderRadius:14,
+        background:"#FAFAF8",cursor:"pointer",
+        fontFamily:"'DM Sans',sans-serif",fontSize:15,color:"#1A0A00"
+      },
+      dropdown: {
+        position:"absolute",top:"calc(100% + 6px)",left:0,right:0,
+        background:"#fff",border:"2px solid #F0E8DC",
+        borderRadius:16,boxShadow:"0 20px 60px rgba(0,0,0,.14)",
+        zIndex:200,overflow:"hidden"
+      },
+      dsInput: {
+        width:"100%",padding:"7px 11px",
+        border:"1.5px solid #F0E8DC",borderRadius:8,
+        fontFamily:"'DM Sans',sans-serif",fontSize:13,outline:"none"
+      },
+      dItem: {
+        display:"flex",alignItems:"center",gap:10,
+        padding:"9px 11px",borderRadius:10,cursor:"pointer"
+      },
+      textarea: {
+        width:"100%",minHeight:120,padding:14,
+        border:"2px solid #F0E8DC",borderRadius:14,
+        background:"#FAFAF8",fontFamily:"'DM Sans',sans-serif",
+        fontSize:15,lineHeight:1.6,color:"#1A0A00",
+        resize:"none",outline:"none"
+      },
+      chip: {
+        padding:"5px 13px",border:"1.5px solid #F0E8DC",
+        borderRadius:100,fontSize:12,color:"#9B7B5A",
+        cursor:"pointer",background:"#fff",
+        fontFamily:"'DM Sans',sans-serif"
+      },
+      btnMain: {
+        flex:1,padding:14,
+        background:"linear-gradient(135deg,#FF6B00,#E55A00)",
+        color:"#fff",border:"none",borderRadius:14,
+        fontFamily:"'DM Sans',sans-serif",fontSize:15,
+        fontWeight:500,cursor:"pointer"
+      },
+      btnIc: {
+        width:46,height:46,border:"2px solid #F0E8DC",
+        borderRadius:12,background:"#fff",cursor:"pointer",
+        display:"flex",alignItems:"center",justifyContent:"center",
+        fontSize:17,flexShrink:0
+      },
+      outCard: {
+        marginTop:22,padding:22,
+        background:"linear-gradient(135deg,#FFF4EB,#FFF8F0)",
+        border:"2px solid #FFD4A8",borderRadius:18
+      },
+      outBadge: {
+        display:"flex",alignItems:"center",gap:7,
+        background:"#FF6B00",color:"#fff",
+        padding:"5px 13px",borderRadius:100,fontSize:12,fontWeight:500
+      },
+      lgrid: {
+        display:"grid",
+        gridTemplateColumns:"repeat(auto-fill,minmax(145px,1fr))",
+        gap:10,marginTop:18
+      },
+      lgItem: {
+        padding:14,border:"2px solid #F0E8DC",borderRadius:14,
+        cursor:"pointer",textAlign:"center"
+      },
+      hItem: {
+        padding:14,border:"1.5px solid #F0E8DC",
+        borderRadius:14,marginBottom:10,cursor:"pointer"
+      },
+    };
+
+    ReactDOM.createRoot(document.getElementById("root")).render(<App/>);
+  </script>
+</body>
+</html>
